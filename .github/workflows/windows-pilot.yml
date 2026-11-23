@@ -1,0 +1,51 @@
+name: Windows pilot download
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: project
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract project
+        working-directory: .
+        shell: pwsh
+        run: Expand-Archive Scoutliers-source.zip project
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - run: python -m pip install pyinstaller==6.16.0 pyserial==3.5
+      - run: python -m unittest discover -s tests -v
+      - run: python scripts/build_companion.py
+      - run: python scripts/check_companion.py
+      - run: flutter pub get
+        working-directory: project/apps/scoutliers
+      - run: flutter test
+        working-directory: project/apps/scoutliers
+      - run: flutter build windows --release
+        working-directory: project/apps/scoutliers
+      - run: python scripts/package_desktop.py
+      - shell: pwsh
+        run: ./scripts/package_windows.ps1
+      - shell: pwsh
+        run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" scripts/windows-installer.iss'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Scoutliers-Windows-Download
+          path: |
+            project/dist/*Portable.zip
+            project/dist/*Setup.exe
+          if-no-files-found: error
+          retention-days: 30
